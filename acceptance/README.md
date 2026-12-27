@@ -10,7 +10,7 @@ cargo build --locked -p board-inspector --example mount
 python3 acceptance/nsh.py target/release/vb --mount target/debug/examples/mount --screenshots target/nsh
 ```
 
-脚本使用独立的临时 SQLite 库，覆盖默认入口、项目与讨论、任务依赖、报告移动、归档恢复、身份冲突、并发替换和移除、独立 `vb inspect`、简洁版切换以及可选的 `/board` 挂载。详见 [NSH 工作区操作指南](../docs/nsh.md)。截图只在本地生成。
+脚本使用独立的临时 SQLite 库，覆盖默认入口、项目与讨论、任务依赖、报告移动、归档恢复、身份冲突、并发替换和移除、独立 `vb inspect`、简洁版切换以及可选的 `/board` 和 `/team&ops/board` 挂载。详见 [NSH 工作区操作指南](../docs/nsh.md)。截图只在本地生成。
 
 ## Projects 浏览器验收
 

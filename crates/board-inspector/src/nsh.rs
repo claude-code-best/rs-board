@@ -23,10 +23,6 @@ pub(super) fn entry(s: &Session, uri: &Uri) -> Response {
     }
     .into_string();
     let html = mounted_index(s.prefix())
-        .replace(
-            r#"<link rel="manifest" href="/_nsh/manifest.webmanifest">"#,
-            "",
-        )
         .replace("<head>", &format!("<head>\n{meta}"))
         .replace(r#"lang="en""#, r#"lang="zh-CN""#)
         .replace(", maximum-scale=1", "");
@@ -44,7 +40,13 @@ fn mounted_index(base: &str) -> String {
     let json_path = &quoted[1..quoted.len() - 1];
     let mut output = String::with_capacity(assets::INDEX.len());
     const JSON: &str = r#"<script type="application/json""#;
-    for part in assets::INDEX.split_inclusive("</script>") {
+    // The standalone package's manifest assumes a root deployment. Remove
+    // it before adding the host prefix, including for nested inspectors.
+    let index = assets::INDEX.replace(
+        r#"<link rel="manifest" href="/_nsh/manifest.webmanifest">"#,
+        "",
+    );
+    for part in index.split_inclusive("</script>") {
         if let Some((before, script)) = part.split_once(JSON) {
             output.push_str(&before.replace("/_nsh/", &html_path));
             output.push_str(JSON);

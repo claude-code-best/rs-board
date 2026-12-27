@@ -901,6 +901,7 @@ async fn mounted_assets_respect_html_and_json_escaping() {
     let (base, _) = backend().await;
     let app = board_inspector::mount(base, None, "/team&ops/board".into(), None);
     let html = body(get(&app, "/team&ops/board/", HOST, &[("accept", "text/html")]).await).await;
+    assert!(!html.contains("manifest.webmanifest"));
     assert!(html.contains(r#"content="/team&amp;ops/board""#));
     assert!(html.contains(r#"src="/team&amp;ops/board/_nsh/"#));
     let config = |id: &str| -> Value {
