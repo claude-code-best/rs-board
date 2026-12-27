@@ -4,6 +4,7 @@ import argparse
 import gzip
 from pathlib import Path
 import subprocess
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,12 @@ def main():
     args = parser.parse_args()
     directory = args.from_dir
     if directory is None:
+        tools = tomllib.loads((APP / "mise.toml").read_text())["tools"]
+        expected = tools["http:nsh"]["version"]
+        version = subprocess.check_output(["nsh", "--version"], text=True, cwd=APP).strip()
+        if version.split()[:2] != ["nsh", expected]:
+            raise SystemExit(f"Expected nsh {expected}, found {version}. See inspector/mise.toml")
+        subprocess.run(["nsh", "check"], cwd=APP, check=True)
         subprocess.run(["nsh", "package", "--target", "web"], cwd=APP, check=True)
         directory = APP / ".nsh" / "out" / "Board"
 
