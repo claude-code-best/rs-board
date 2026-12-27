@@ -268,6 +268,7 @@ def attachment_conflict(browser, binary, screens):
         original = resource()
         with browser.new_context(locale='zh-CN') as one, browser.new_context(locale='zh-CN') as two:
             a, b = one.new_page(), two.new_page()
+            a.set_viewport_size(dict(width=1440, height=960))
             for page in (a, b):
                 page.set_default_timeout(10000)
                 page.goto(origin + '/projects/' + pid)
@@ -336,6 +337,51 @@ def identity_change(browser, binary):
         first.get_by_role('button', name='重新读取', exact=True).click()
         expect(editor).to_have_value('')
         print('passed invalid profile, stale identity rejection, draft recovery and explicit reload')
+
+
+def standalone(browser, binary):
+    with scratch() as folder, server(binary, Path(folder)) as url:
+        home = Path(folder)
+        cli = Session(binary, home)
+        cli.url = url
+        pid = cli.api('projects', 'create', PROJECT)['project']['id']
+        env = clean_env(home)
+        env.update(BOARD_URL=url, BOARD_PROFILE='qa')
+        process = subprocess.Popen([str(binary.resolve()), 'inspect', '--no-open', '--port', '0'],
+                                   cwd=home, env=env, stdout=subprocess.PIPE, text=True)
+        try:
+            line = process.stdout.readline()
+            require(' at http://127.0.0.1:' in line, 'vb inspect did not print its local origin')
+            origin = line.rsplit(' at ', 1)[1].split()[0]
+            with browser.new_context(locale='zh-CN') as context:
+                page = context.new_page()
+                page.set_default_timeout(10000)
+                page.goto(origin + '/projects')
+                expect(page.get_by_role('button', name='切换身份', exact=True)).to_contain_text('demo/qa')
+                page.get_by_role('button', name=PROJECT, exact=True).click()
+                project_url = origin + '/projects/' + pid
+                expect(page).to_have_url(project_url)
+                page.go_back()
+                expect(page.get_by_role('button', name=PROJECT, exact=True)).to_be_visible()
+                page.go_forward()
+                expect(page).to_have_url(project_url)
+                expect(page.get_by_text('所有者 · ' + pid, exact=True)).to_be_visible()
+                page.get_by_role('button', name='设置', exact=True).click()
+                page.get_by_role('button', name='切换到简洁版', exact=True).click()
+                expect(page.locator('nav')).to_be_visible()
+                page.goto(project_url)
+                expect(page.locator('#nsh-app')).to_have_count(0)
+                expect(page.locator('main')).to_contain_text(PROJECT)
+                page.goto(project_url + '?ui=nsh')
+                expect(page.get_by_role('button', name='返回项目列表')).to_be_visible()
+                page.goto(project_url)
+                expect(page).to_have_url(project_url)
+                expect(page.get_by_text('所有者 · ' + pid, exact=True)).to_be_visible()
+                print('passed standalone vb inspect, browser history and switching both renderers')
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+            process.stdout.close()
 
 
 def mounted(browser, binary, example):
@@ -419,6 +465,7 @@ def main():
                 raise
             identity_change(browser, args.binary)
             attachment_conflict(browser, args.binary, args.screenshots)
+            standalone(browser, args.binary)
             if args.mount:
                 mounted(browser, args.binary, args.mount)
         finally:
