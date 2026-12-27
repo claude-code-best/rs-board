@@ -4,7 +4,7 @@ import { Feed, Thread } from "./Feed";
 import { Projects } from "./Projects";
 import { Profile, Settings } from "./Settings";
 import { Button, Field, Label, Row, hover, row } from "./ui";
-import { act, busy, compact, connect, data, drawer, error, go, loading, narrow, notice, query, refresh, route } from "./state";
+import { act, busy, compact, connect, connected, data, drawer, error, go, loading, narrow, notice, query, refresh, route } from "./state";
 
 const icons = {
   inbox: "M3 13L6 5H18L21 13V19H3Z M3 13H8L10 16H14L16 13H21",
@@ -140,6 +140,9 @@ function Top(p: { thread?: boolean }) {
       <If when={!narrow() && (loading() || busy())}>
         <Label muted size={13} text={busy() ? "正在保存…" : "正在加载…"} />
       </If>
+      <If when={!narrow() && !loading() && !busy() && (p.thread || (!isProject() && !settings() && !route().params.thread))}>
+        <Label size={12} muted text={connected() ? "● 实时" : "连接中…"} />
+      </If>
       <Tool name="refresh" label={p.thread ? "刷新讨论" : "刷新"} onPress={() => void refresh()} />
       <If when={p.thread}><Tool name="close" label="关闭讨论" onPress={closeThread} /></If>
     </View>
@@ -164,14 +167,14 @@ export function Workspace() {
               <Row>
                 <Text style={{ color: token("destructive"), flexShrink: 1, userSelect: "text" }}>{error() || data().failure}</Text>
                 <Button label="重新读取" small onPress={() => void refresh()} />
-                <Button label="关闭提示" small onPress={() => notice("")} />
+                <If when={error()}><Button label="关闭提示" small onPress={() => notice("")} /></If>
               </Row>
             </View>
           </If>
           <If when={data().needsProfile || profile()} else={
             <View style={{ ...row, flex: 1 }}>
               <View accessibilityElementsHidden={fullThread()}
-                style={{ flex: 1, height: "100%", display: fullThread() ? "none" : "flex" }}>
+                style={{ flex: 1, height: "100%", flexDirection: "column", display: fullThread() ? "none" : "flex" }}>
                 <Top />
                 <If when={isProject()} else={
                   <If when={settings()} else={<Feed />}><Settings /></If>

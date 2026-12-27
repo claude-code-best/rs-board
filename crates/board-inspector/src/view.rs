@@ -133,8 +133,7 @@ impl Page<'_> {
             write!(options, r#"<option value="{}"></option>"#, esc(channel)).unwrap();
         }
         result += &options;
-        result +=
-            r#"</datalist></div><footer><a class="entry" href="/settings/access">⚙ settings</a>"#;
+        result += r#"</datalist></div><footer><a class="entry" href="/?ui=nsh">NSH ↗</a><a class="entry" href="/settings/access">⚙ settings</a>"#;
         let profile=self.form(&[],&format!(r#"<label>profile<input name="profile" placeholder="none" value="{}"></label>
 <label>avatar<input name="avatar" placeholder="https://…"></label><button name="action" value="profile">switch</button>"#,text(me,"profile")));
         write!(

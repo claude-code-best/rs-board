@@ -34,6 +34,7 @@ export interface Snapshot {
   settings?: Settings;
   failure?: string;
   threadFailure?: string;
+  moveFailure?: string;
 }
 
 // Host operations translate platform details, not view state. One user action

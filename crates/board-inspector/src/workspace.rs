@@ -76,8 +76,10 @@ impl Page<'_> {
             let id = projects::segment(id)?;
             let mut data = s.get(&format!("/projects/{id}")).await?;
             if projects::editable(&data["project"]) {
-                let choices = s.get("/projects").await?;
-                data["projects"] = choices["projects"].clone();
+                match s.get("/projects").await {
+                    Ok(mut choices) => data["projects"] = choices["projects"].take(),
+                    Err(e) => data["moveFailure"] = json!(e.message),
+                }
             }
             return Ok(data);
         }

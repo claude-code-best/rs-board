@@ -1,6 +1,6 @@
 import { cleanup, effect, List, Scroll, signal, Text, token, View } from "nsh";
 import {
-  act, busy, discard, download, error, go, narrow, openLink, pick, project, projects,
+  act, busy, data, discard, download, error, go, narrow, openLink, pick, project, projects,
   query, refresh, route, type FileRef, type Project, type ProjectSummary, type Resource,
 } from "./state";
 import { Button, Card, Field, Heading, Label, Row, Section, content, row } from "./ui";
@@ -241,7 +241,10 @@ function MoveTargets(p: { source: Project; choice: string; choose: (value: strin
   return (
     <View style={{ gap: 12 }}>
       <Label text="目标项目的成员将能看到这条资料。原讨论和附件仍受 Board 权限限制。" />
-      <If when={!targets().length}><Label text="没有其他可编辑的项目，请先创建项目。" muted /></If>
+      <If when={data().moveFailure}>
+        <Label text="无法获取目标项目，请刷新重试。原资料未移动。" />
+      </If>
+      <If when={!data().moveFailure && !targets().length}><Label text="没有其他可编辑的项目，请先创建项目。" muted /></If>
       <Each of={targets()} key={(entry) => entry.id}>
         {(entry) => (
           <Card>

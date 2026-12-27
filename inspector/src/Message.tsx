@@ -9,6 +9,8 @@ interface Task {
   for?: string | null;
   result?: string | null;
   reason?: string | null;
+  revisionReason?: string;
+  retryReason?: string;
   claim?: { actor: string; until: string } | null;
   blocked?: { reason: string } | null;
 }
@@ -94,7 +96,7 @@ function TaskPanel(p: { id: string; task: Task }) {
     open.set(!open());
   }
   async function run(op: string, fields?: Record<string, string>) {
-    if (await act("task-" + op, { id: p.id, ...fields })) {
+    if (await act("task-" + op, { id: p.id, ...fields }) && op !== "renew") {
       open.set(false);
       result.set("");
       reason.set("");
@@ -120,17 +122,13 @@ function TaskPanel(p: { id: string; task: Task }) {
       </If>
       <If when={p.task.result}><Label text={"结果 · " + p.task.result} /></If>
       <If when={p.task.reason || p.task.blocked?.reason}>{why => <Label text={"原因 · " + why()} />}</If>
+      <If when={p.task.revisionReason || p.task.retryReason}>{why => <Label text={"复核说明 · " + why()} />}</If>
       <If when={state() === "claimed" && thread()?.canRenew}>
         <Field label="完成结果" value={result()} onChange={v => result.set(v)} placeholder="填写交付结果（可选）" />
         <Row>
           <Button variant="primary" disabled={busy()} label="完成任务" onPress={() => void run("complete", { result: result() })} />
           <Button label="续租" onPress={() => void run("renew")} />
           <Button label="释放" onPress={() => void run("release")} />
-        </Row>
-        <Field label="失败原因" value={reason()} onChange={v => reason.set(v)} />
-        <Row>
-          <Button label="标记失败" variant="danger" disabled={!reason().trim()}
-            onPress={() => void run("fail", { reason: reason() })} />
         </Row>
       </If>
       <Row>
@@ -150,8 +148,12 @@ function TaskPanel(p: { id: string; task: Task }) {
           <Field label="前置任务 ID" value={needs()} onChange={v => needs.set(v)} placeholder="多个编号用逗号分隔" />
           <Button label="更新依赖" variant="outline" onPress={() => void run("needs", { needs: needs() })} />
         </If>
-        <Field label="阻塞或取消原因" value={reason()} onChange={v => reason.set(v)} />
+        <Field label="变更原因" value={reason()} onChange={v => reason.set(v)} />
         <Row>
+          <If when={state() === "claimed" && thread()?.canRenew}>
+            <Button label="标记失败" disabled={!reason().trim()}
+              onPress={() => void run("fail", { reason: reason() })} />
+          </If>
           <Button label="阻塞任务" disabled={!reason().trim()} onPress={() => void run("block", { reason: reason() })} />
           <Button label="取消任务" variant="danger" disabled={!reason().trim()} onPress={() => void run("cancel", { reason: reason() })} />
         </Row>

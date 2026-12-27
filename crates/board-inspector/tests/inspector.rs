@@ -659,3 +659,47 @@ async fn workspace_projects_and_claims_share_the_session_without_exposing_proofs
             .contains("HttpOnly")
     );
 }
+
+#[tokio::test]
+async fn web_navigation_uses_the_embedded_nsh_app_and_respects_mounts() {
+    let (base, calls) = backend().await;
+    let app = board_inspector::mount(base, Some("app-key".into()), "/team/board".into(), None);
+    let browser = [("accept", "text/html")];
+    let response = get(&app, "/team/board/projects?thread=2", HOST, &browser).await;
+    assert!(
+        response.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("'wasm-unsafe-eval'")
+    );
+    let html = body(response).await;
+    assert!(html.contains(r#"name="inspect-base" content="/team/board""#));
+    assert!(html.contains("thread=2&amp;ui=classic"));
+    assert!(html.contains(r#"id="nsh-app""#));
+    assert!(!html.contains("app-key"));
+    assert!(calls.lock().unwrap().is_empty());
+    let wasm = html
+        .split(r#""wasm":""#)
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    assert!(wasm.starts_with("/team/board/_nsh/"));
+    let asset = get(&app, wasm, HOST, &[]).await;
+    assert_eq!(asset.headers()["content-type"], "application/wasm");
+    assert_eq!(asset.headers()["content-encoding"], "gzip");
+    assert_eq!(
+        get(&app, "/team/board/_nsh/index.html", HOST, &[])
+            .await
+            .status(),
+        404
+    );
+    let classic = get(&app, "/team/board/?ui=classic", HOST, &browser).await;
+    assert!(classic.headers().get_all("set-cookie").iter().any(|v| {
+        v.to_str()
+            .unwrap()
+            .contains("board-ui=classic; Path=/team/board")
+    }));
+    assert!(body(classic).await.contains("Who are you posting as?"));
+}
