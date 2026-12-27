@@ -14,6 +14,7 @@ export function createHost(player) {
   function parse(href) {
     const u = new URL(href, location.origin);
     if (u.origin !== location.origin) throw new Error("无效的工作区地址");
+    u.searchParams.delete("ui");
     return { path: decodeURIComponent(u.pathname), params: Object.fromEntries(u.searchParams) };
   }
   const current = () => parse((location.pathname.slice(base.length) || "/") + location.search);
@@ -98,7 +99,9 @@ export function createHost(player) {
       const active = kind === "typing" ? !!thread :
         !route.path.startsWith("/settings") && (!route.path.startsWith("/projects") || !!thread);
       if (document.hidden || !me || !active) {
-        cursor = undefined;
+        // Keep the event cursor while hidden. A fresh cursor would skip
+        // replies received in another tab while this one was suspended.
+        if (!me || !active) cursor = undefined;
         await delay(900);
         continue;
       }
@@ -109,7 +112,7 @@ export function createHost(player) {
         if (owner !== me?.actor) continue;
         if (kind === "events") {
           emit("connected", true);
-          if (cursor && page.events?.length) emit("changed", true);
+          if (!cursor || page.events?.length) emit("changed", true);
         } else if (thread === current().params.thread) {
           const names = (page.typing || []).filter(t => t.thread === thread && t.actor.id !== owner)
             .map(t => t.actor.handle + " · " + (t.status || "正在输入"));
@@ -134,7 +137,7 @@ export function createHost(player) {
           return null;
         case "board.read": return read(args);
         case "board.command": {
-          const response = await command(args.command, address(args.route));
+          const response = await command({ ...args.command, fields: { ...args.command.fields, expectedActor: args.actor } }, address(args.route));
           const result = await response.json();
           return parse(result.next === "/schedules" ? "/settings/schedules" : result.next);
         }
@@ -152,9 +155,9 @@ export function createHost(player) {
           if (!watching) { watching = true; void watch("events"); void watch("typing"); }
           return null;
         case "board.typing":
-          if (Date.now() - lastTyping > 3000) {
+          if (args.actor && args.actor === me?.actor && Date.now() - lastTyping > 3000) {
             lastTyping = Date.now();
-            void stream("messages/" + encodeURIComponent(args) + "/typing", { lease: 6 }).catch(() => {});
+            void stream("messages/" + encodeURIComponent(args.id) + "/typing", { lease: 6 }).catch(() => {});
           }
           return null;
         case "board.classic": {

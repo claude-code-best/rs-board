@@ -310,6 +310,11 @@ function Editor(p: { draft: Draft; close: () => void }) {
   const version = signal(source?.version ?? 0);
   const current = () => project()?.id === source?.id ? project() : null;
   const latest = () => current()?.resources.find((r) => r.id === item?.id);
+  const unavailable = () => {
+    if (!item) return false;
+    const live = latest();
+    return !live || (op !== "remove" && live.kind !== item.kind) || (kind === "attachment" && !live.value);
+  };
   const stale = () => !!current() && current()?.version !== version();
   const name = signal(kind ? (alias ? item?.customName : item?.name) || "" : source?.name || "");
   const description = signal(source?.description || "");
@@ -350,13 +355,13 @@ function Editor(p: { draft: Draft; close: () => void }) {
     if (busy() || picking() || stale()) return false;
     const live = current();
     if (source && (!live || (op !== "members" && !writable(live)))) return false;
-    if (item && (!latest() || (op !== "remove" && latest()?.kind !== item.kind))) return false;
+    if (unavailable()) return false;
     if (op === "move") return projects().some((target) =>
       target.id !== source?.id && writable(target) && destination(target) === choice());
     if (op === "members") return !!principal().trim();
     if (op === "archive" || op === "remove") return true;
     if (!alias && !name().trim()) return false;
-    if (kind === "attachment") return file() ? !value().trim() : !!(value().trim() || item?.value);
+    if (kind === "attachment") return file() ? !value().trim() : !!(value().trim() || latest()?.value);
     return !kind || !!value().trim();
   };
   async function save() {
@@ -373,7 +378,9 @@ function Editor(p: { draft: Draft; close: () => void }) {
       fields.name = name().trim();
       fields.value = kind === "note" || kind === "rule" ? value() : value().trim();
       if (kind === "rule") fields.globs = globs();
-      if (kind === "attachment" && item) fields.current = item.value;
+      // A concurrent edit can replace the file without changing the resource ID.
+      // An alias-only edit keeps the file at the acknowledged project revision.
+      if (kind === "attachment" && item) fields.current = latest()?.value ?? "";
     }
     if (op === "move") fields.destination = choice();
     if (op === "members") Object.assign(fields, { principal: principal().trim(), role: role() });
@@ -464,6 +471,7 @@ function Editor(p: { draft: Draft; close: () => void }) {
               <Button label="刷新并保留输入" variant="outline" disabled={busy()} onPress={() => void refresh()} />
             </Row>
           </If>
+          <If when={unavailable() && !stale()}><Label text="原资料已不可用，无法保存。" bold /></If>
           <If when={stale()}>
             <Card>
               <Label text="其他人更新了项目，请核对最新内容后继续。" bold />
@@ -475,7 +483,7 @@ function Editor(p: { draft: Draft; close: () => void }) {
                 <Readable text={[latest()?.value, ...(latest()?.globs || [])].join("\n")} />
               </If>
               <Row>
-                <Button label="使用最新版本继续" variant="outline"
+                <Button label="使用最新版本继续" variant="outline" disabled={unavailable()}
                   onPress={() => { const live = current(); if (live) version.set(live.version); }} />
               </Row>
             </Card>

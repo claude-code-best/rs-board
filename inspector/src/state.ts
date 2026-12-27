@@ -23,7 +23,7 @@ export const following = (kind: "thread" | "channel", value: string) =>
 
 const model = new WorkspaceModel({
   read: route => host.call("board.read", route),
-  execute: (route, command) => host.call("board.command", { route, command }, { timeout: 0 }),
+  execute: (route, command, actor) => host.call("board.command", { route, command, actor }, { timeout: 0 }),
   navigate: route => host.post("board.route", route),
 }, state => view.set(state));
 
@@ -47,11 +47,11 @@ export async function pick() {
 }
 export const discard = (file: FileRef) => host.post("board.drop", file.key);
 export function download(id: string, name: string) {
-  void host.call("board.download", { id, name }).catch(failure);
+  void host.call("board.download", { id, name, expectedActor: actor() }).catch(failure);
 }
 export function openLink(url: string) { void host.call("board.open", url).catch(failure); }
 export const classic = () => host.post("board.classic");
-export const typing = (id: string) => host.post("board.typing", id);
+export const typing = (id: string) => host.post("board.typing", { id, actor: actor() });
 
 export function connect() {
   let closed = false;

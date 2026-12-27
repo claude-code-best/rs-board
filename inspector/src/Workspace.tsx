@@ -171,6 +171,7 @@ export function Workspace() {
               </Row>
             </View>
           </If>
+          <Each of={[data().me?.actor || ""]}>{() =>
           <If when={data().needsProfile || profile()} else={
             <View style={{ ...row, flex: 1 }}>
               <View accessibilityElementsHidden={fullThread()}
@@ -193,7 +194,8 @@ export function Workspace() {
             <Scroll style={{ flex: 1 }}>
               <Profile close={data().needsProfile ? undefined : () => profile.set(false)} />
             </Scroll>
-          </If>
+          </If>}
+          </Each>
         </View>
       </View>
       <If when={compact() && drawer()}>

@@ -33,7 +33,7 @@ async fn backend() -> (String, Calls) {
                 "cookie":get("cookie"),"token":get("x-inspect-token")
             });
             seen.lock().unwrap().push(call);
-            let root=json!({"id":"2","channel":"dev","text":"**ship** <img> & check","author":{"name":"Sam"},"task":{"state":"claimed"}});
+            let root=json!({"id":"2","channel":"dev","text":"**ship** <img> & check","author":{"name":"Sam"},"task":{"state":"claimed","epoch":7}});
             if path == "/projects" && get("x-board-profile") == "offline" {
                 return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"offline"}})));
             }
@@ -628,7 +628,7 @@ async fn workspace_projects_and_claims_share_the_session_without_exposing_proofs
     };
     let claim = app
         .clone()
-        .oneshot(send("action=task-claim&id=2"))
+        .oneshot(send("action=task-claim&id=2&expectedActor=user:sam"))
         .await
         .unwrap();
     assert_eq!(body(claim).await, r#"{"next":"/tasks"}"#);
@@ -648,6 +648,13 @@ async fn workspace_projects_and_claims_share_the_session_without_exposing_proofs
         assert_eq!(value["project"]["version"], 3);
         assert_eq!(value["thread"]["canRenew"], owns);
     }
+    let stale = app
+        .clone()
+        .oneshot(send("action=post&channel=dev&text=oops&expectedActor=old"))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), 409);
+    assert!(body(stale).await.contains("actor_changed"));
     let switched = app
         .oneshot(send("action=profile&profile=qa"))
         .await

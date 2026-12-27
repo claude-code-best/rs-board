@@ -12,7 +12,7 @@ export function Profile(p: { close?: () => void }) {
     <View style={{ ...content, gap: 14, paddingVertical: 24 }}>
       <Heading title="选择发言身份" />
       <Label muted text="同一账号下的身份共享项目权限。共享挂载时，请使用区别于宿主应用的身份。" />
-      <Field label="身份名称" value={name()} onChange={v => name.set(v)} onSubmit={() => void save()} />
+      <Field label="身份名称" placeholder="例如 dev 或 team/qa" value={name()} onChange={v => name.set(v)} onSubmit={() => void save()} />
       <Field label="头像网址（可选）" value={avatar()} onChange={v => avatar.set(v)} />
       <Row>
         <Button label="切换身份" variant="primary" disabled={busy() || (data().needsProfile && !name().trim())}

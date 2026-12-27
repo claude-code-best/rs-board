@@ -322,6 +322,7 @@ impl Form {
 }
 
 pub(super) async fn handle(s: &Session, req: Request) -> Result<Response> {
+    let workspace = header_value(req.headers(), "x-inspect-view") == "workspace";
     let mut form = Form::read(req).await?;
     if !s.authorized(form.get("token")) {
         return Err(Error::new(403, "forbidden", DENIED));
@@ -339,6 +340,18 @@ pub(super) async fn handle(s: &Session, req: Request) -> Result<Response> {
     if !matches!(op.as_str(), "profile" | "attachment") {
         s.writer()?;
     }
+    // Cookies are shared by tabs. Never send a draft as an identity other
+    // than the one that was shown when the command was prepared.
+    if workspace && op != "profile" {
+        let me = s.get("/me").await?;
+        if !form.flag("expectedActor") || form.get("expectedActor") != field(&me, "actor") {
+            return Err(Error::new(
+                409,
+                "actor_changed",
+                "发言身份已变更，请核对身份后重新读取。",
+            ));
+        }
+    }
     let message = |verb: &str| format!("/messages/{}/{verb}", enc(&id));
     let mut body = json!({});
     match op.as_str() {
@@ -347,6 +360,14 @@ pub(super) async fn handle(s: &Session, req: Request) -> Result<Response> {
             if !profile.is_empty() && form.flag("avatar") {
                 profile.push_str(";avatar=");
                 profile.push_str(&json!(form.get("avatar")).to_string());
+            }
+            if workspace {
+                let candidate = Session {
+                    profile: profile.clone(),
+                    ..s.clone()
+                };
+                candidate.writer()?;
+                candidate.get("/me").await?;
             }
             let mut response = Redirect::to(&next).into_response();
             let value = URL_SAFE_NO_PAD.encode(profile);

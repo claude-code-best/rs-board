@@ -20,7 +20,13 @@ impl Page<'_> {
             .get(&format!("/messages/{}?limit=500&{query}", enc(id)))
             .await?;
         let claim = self.session.claim(field(&data["message"], "id"));
-        data["canRenew"] = json!(claim["token"].is_string());
+        let task = &data["message"]["task"];
+        data["canRenew"] = json!(
+            task["state"] == "claimed"
+                && claim["token"].is_string()
+                && claim["epoch"].is_number()
+                && claim["epoch"] == task["epoch"]
+        );
         Ok(data)
     }
 

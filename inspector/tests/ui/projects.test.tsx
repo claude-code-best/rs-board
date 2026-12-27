@@ -105,3 +105,36 @@ test("同名项目的移动操作保留源版本和选中目标的 ID 与版本"
     action: "project-move", fields: { id: "proj_a", ifVersion: 3, resource: "res_1", destination: "proj_c:9" },
   });
 });
+
+test("并发替换附件后只修改别名，保留最新文件，来源失效则禁止保存", async () => {
+  const file = { id: "res_1", kind: "attachment", name: "A.csv", value: "file_A" };
+  const replacement = { ...file, name: "B.csv", value: "file_B" };
+  let current = project("proj_a", { resources: [file], resourceCount: 1 });
+  const app = await start(detail, () => ({ project: current }), { "board.command": detail });
+  await app.waitFor("编辑 A.csv");
+  await app.press("编辑 A.csv");
+  await app.type("显示名称", "回归报告");
+
+  current = { ...current, version: 4, resources: [replacement] };
+  await app.host.send("changed");
+  await app.waitFor("使用最新版本继续");
+  expect(app.enabled("保存资料")).toBe(false);
+  await app.press("使用最新版本继续");
+  await app.press("保存资料");
+  expect(commands(app)).toEqual([{
+    action: "project-resource",
+    fields: { id: "proj_a", ifVersion: 4, resource: "res_1", kind: "attachment", name: "回归报告", value: "", current: "file_B" },
+    files: [],
+  }]);
+
+  await app.waitFor("编辑 B.csv");
+  await app.press("编辑 B.csv");
+  current = { ...current, resources: [{ id: file.id, kind: "unavailable", name: "", value: "" }] };
+  await app.host.send("changed");
+  expect(app.enabled("保存资料")).toBe(false);
+  current = { ...current, version: 5, resources: [], resourceCount: 0 };
+  await app.host.send("changed");
+  expect(app.enabled("使用最新版本继续")).toBe(false);
+  expect(app.enabled("保存资料")).toBe(false);
+  expect(commands(app)).toHaveLength(1);
+});

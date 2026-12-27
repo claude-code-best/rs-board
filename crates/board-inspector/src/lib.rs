@@ -234,6 +234,7 @@ fn unreachable(e: reqwest::Error) -> Error {
     )
 }
 
+#[derive(Clone)]
 struct Session {
     inspector: Arc<Inspector>,
     visitor: String,
