@@ -1,4 +1,4 @@
-"""Follow a checkout issue from a project to QA and hand the report to release."""
+"""In the classic HTML inspector, follow a checkout issue from a project to QA and hand the report to release."""
 import argparse
 import os
 from pathlib import Path
@@ -57,7 +57,7 @@ def exercise(browser, binary, home, screenshots):
         session.url = url
         origin = url.split('/api/board')[0]
         root = session.post('checkout', ISSUE, '--label', 'priority=P1', profile='qa')
-        page.goto(origin)
+        page.goto(origin + '?ui=classic')
         page.locator('nav footer summary').click()
         page.locator('nav input[name=profile]').fill('dev')
         page.locator('nav button[value=profile]').click()

@@ -1,4 +1,4 @@
-"""Drive the native inspector from Chromium and verify the results through vb."""
+"""Drive the classic HTML inspector from Chromium and verify the results through vb."""
 import argparse
 import json
 from pathlib import Path
@@ -26,7 +26,7 @@ def mounted(browser, example, binary, home, url, cases):
         origin = service.stdout.readline().strip()
         page = browser.new_page()
         page.set_default_timeout(6000)
-        page.goto(origin)
+        page.goto(origin + '?ui=classic')
         page.locator('main input[name=profile]').fill('tester')
         page.locator('button[value=profile]').click()
         expect(page.locator('nav footer summary')).to_contain_text('tester')
@@ -73,7 +73,7 @@ def exercise(browser, binary, home, url, screenshots, cases):
     def tool(parent, caption):
         page.locator(parent).get_by_text(caption, exact=True).first.click()
 
-    page.goto(origin)
+    page.goto(origin + '?ui=classic')
     page.locator('nav .new summary').click()
     page.locator('nav input[name=channel]').fill('dev/release')
     act('nav button[value=channel]')

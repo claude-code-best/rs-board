@@ -1,4 +1,4 @@
-"""Use Chromium as a project owner, then verify changes through the real Board CLI."""
+"""Use the classic HTML inspector in Chromium as a project owner, then verify changes through the real Board CLI."""
 import argparse
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,7 +32,7 @@ def exercise(browser, binary, home):
         session.url = url
         origin = url.split('/api/board')[0]
         thread = session.post('release', 'Shipping docs', profile='reviewer')
-        page.goto(origin)
+        page.goto(origin + '?ui=classic')
         click('projects')
         fill('Project name', 'Release 验收')
         fill('Description', 'Collect release assets')
