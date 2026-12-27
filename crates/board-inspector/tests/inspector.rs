@@ -33,7 +33,7 @@ async fn backend() -> (String, Calls) {
                 "cookie":get("cookie"),"token":get("x-inspect-token")
             });
             seen.lock().unwrap().push(call);
-            let root=json!({"id":"2","channel":"dev","text":"**ship** <img> & check","author":{"name":"Sam"},"task":{"state":"claimed"}});
+            let root=json!({"id":"2","channel":"dev","text":"**ship** <img> & check","author":{"name":"Sam"},"task":{"state":"claimed","epoch":7}});
             if path == "/projects" && get("x-board-profile") == "offline" {
                 return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"offline"}})));
             }
@@ -790,4 +790,134 @@ async fn cookie_parsing_handles_malformed_pairs_and_profile_fallback() {
             "{cookie}: {new_calls:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn workspace_projects_and_claims_share_the_session_without_exposing_proofs() {
+    let (app, _) = board().await;
+    let (token, _) = page(&app).await;
+    let view = ("x-inspect-view", "workspace");
+    assert_eq!(get(&app, "/projects", HOST, &[view]).await.status(), 403);
+    let send = |fields: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/action")
+            .header("host", HOST)
+            .header("origin", format!("http://{HOST}"))
+            .header(view.0, view.1)
+            .header("x-inspect-token", &token)
+            .header("cookie", COOKIE)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("token={token}&next=%2Ftasks&{fields}")))
+            .unwrap()
+    };
+    let claim = app
+        .clone()
+        .oneshot(send("action=task-claim&id=2&expectedActor=user:sam"))
+        .await
+        .unwrap();
+    assert_eq!(body(claim).await, r#"{"next":"/tasks"}"#);
+    for (cookie, owns) in [(COOKIE, true), ("board-session=other", false)] {
+        let model = body(
+            get(
+                &app,
+                "/projects/proj_a?thread=2",
+                HOST,
+                &[view, ("x-inspect-token", &token), ("cookie", cookie)],
+            )
+            .await,
+        )
+        .await;
+        assert!(!model.contains("not-for-page"));
+        let value: Value = serde_json::from_str(&model).unwrap();
+        assert_eq!(value["project"]["version"], 3);
+        assert_eq!(value["thread"]["canRenew"], owns);
+    }
+    let stale = app
+        .clone()
+        .oneshot(send("action=post&channel=dev&text=oops&expectedActor=old"))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), 409);
+    assert!(body(stale).await.contains("actor_changed"));
+    let switched = app
+        .oneshot(send("action=profile&profile=qa"))
+        .await
+        .unwrap();
+    assert!(
+        switched.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("HttpOnly")
+    );
+}
+
+#[tokio::test]
+async fn web_navigation_uses_the_embedded_nsh_app_and_respects_mounts() {
+    let (base, calls) = backend().await;
+    let app = board_inspector::mount(base, Some("app-key".into()), "/team/board".into(), None);
+    let browser = [("accept", "text/html")];
+    let response = get(&app, "/team/board/projects?thread=2", HOST, &browser).await;
+    assert!(
+        response.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("'wasm-unsafe-eval'")
+    );
+    let html = body(response).await;
+    assert!(html.contains(r#"name="inspect-base" content="/team/board""#));
+    assert!(html.contains("thread=2&amp;ui=classic"));
+    assert!(html.contains(r#"id="nsh-app""#));
+    assert!(!html.contains("app-key"));
+    assert!(calls.lock().unwrap().is_empty());
+    let wasm = html
+        .split(r#""wasm":""#)
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    assert!(wasm.starts_with("/team/board/_nsh/"));
+    let asset = get(&app, wasm, HOST, &[]).await;
+    assert_eq!(asset.headers()["content-type"], "application/wasm");
+    assert_eq!(asset.headers()["content-encoding"], "gzip");
+    assert_eq!(
+        get(&app, "/team/board/_nsh/index.html", HOST, &[])
+            .await
+            .status(),
+        404
+    );
+    let classic = get(&app, "/team/board/?ui=classic", HOST, &browser).await;
+    assert!(classic.headers().get_all("set-cookie").iter().any(|v| {
+        v.to_str()
+            .unwrap()
+            .contains("board-ui=classic; Path=/team/board")
+    }));
+    assert!(body(classic).await.contains("Who are you posting as?"));
+}
+
+#[tokio::test]
+async fn mounted_assets_respect_html_and_json_escaping() {
+    let (base, _) = backend().await;
+    let app = board_inspector::mount(base, None, "/team&ops/board".into(), None);
+    let html = body(get(&app, "/team&ops/board/", HOST, &[("accept", "text/html")]).await).await;
+    assert!(!html.contains("manifest.webmanifest"));
+    assert!(html.contains(r#"content="/team&amp;ops/board""#));
+    assert!(html.contains(r#"src="/team&amp;ops/board/_nsh/"#));
+    let config = |id: &str| -> Value {
+        let marker = format!(r#"id="{id}">"#);
+        let data = html
+            .split_once(&marker)
+            .unwrap()
+            .1
+            .split_once("</script>")
+            .unwrap()
+            .0;
+        serde_json::from_str(data).unwrap()
+    };
+    let app_data = config("nsh-app");
+    assert_eq!(app_data["base"], "/team&ops/board/_nsh/");
+    assert_eq!(config("nsh-fetch")[0], app_data["wasm"]);
+    let wasm = app_data["wasm"].as_str().unwrap();
+    assert_eq!(get(&app, wasm, HOST, &[]).await.status(), 200);
 }

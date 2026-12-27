@@ -1,0 +1,28 @@
+{
+  "name": "Board",
+  "id": "dev.peri-code.board",
+  "version": "0.1.0",
+  "build": 1,
+  "web": { "host": "./web/host.js", "base": "/_nsh/" },
+  "appearance": "light",
+  "theme": {
+    "cssVars": {
+      "theme": { "radius": "10px" },
+      "light": {
+        "background": "#FFFFFF", "foreground": "#18181A",
+        "primary": "#161617", "primary-foreground": "#FFFFFF",
+        "secondary-foreground": "#434346", "muted": "#F8F8F9",
+        "muted-foreground": "#65656B", "border": "#E5E5E7",
+        "input": "#D2D2D6", "accent": "#EAEAEC", "accent-hover": "#F0F0F2",
+        "accent-active": "#DFDFE2", "accent-focus": "#E4E4EC",
+        "destructive": "#AE3037", "link": "#2258A6", "warning": "#895400",
+        "overlay": "#14141744", "success": "#24644A"
+      }
+    }
+  },
+  "capabilities": {
+    "windows": { "kinds": ["normal"] },
+    "host": ["board.read", "board.command", "board.route", "board.pick", "board.drop",
+             "board.download", "board.open", "board.watch", "board.typing", "board.classic"]
+  }
+}

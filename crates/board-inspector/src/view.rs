@@ -189,6 +189,7 @@ impl Page<'_> {
                     }
                 }
                 footer {
+                    a class="entry" href=(self.url("/?ui=nsh")) { "NSH ↗" }
                     a class="entry" href=(self.url("/settings/access")) { "⚙ settings" }
                     details {
                         summary { "as " (text(me, "handle")) " " span { "⌃" } }
@@ -199,7 +200,7 @@ impl Page<'_> {
         }
     }
 
-    fn query(&self, keys: &[&str]) -> String {
+    pub(super) fn query(&self, keys: &[&str]) -> String {
         let mut q = url::form_urlencoded::Serializer::new(String::new());
         for (k, v) in &self.params {
             if keys.contains(&k.as_str()) {
@@ -245,7 +246,6 @@ impl Page<'_> {
         }
     }
     async fn content(&self) -> Result<Html> {
-        let s = self.session;
         let mut content: Vec<Html> = Vec::new();
         let mut compose = Html::default();
         let mut controls: Vec<Html> = vec![html! {
@@ -277,8 +277,7 @@ impl Page<'_> {
                         }
                     }
                 });
-                let query = self.query(&["unread", "read", "snoozed", "label", "before"]);
-                let inbox = s.get(&format!("/me/inbox?{query}")).await?;
+                let inbox = self.read_feed().await?;
                 if list(&inbox, "items").is_empty() {
                     content.push(html! {
                         div class="empty" {
@@ -333,13 +332,8 @@ impl Page<'_> {
                 "projects".into()
             }
             "/tasks" => {
-                let keys = ["channel", "state", "label", "by", "owner", "for", "needs"];
-                controls.push(self.filters(&keys));
-                let mut q = self.query(&keys);
-                if self.q("state").is_empty() {
-                    q += "&state=open"
-                }
-                let data = s.get(&format!("/tasks?latest=true&limit=500&{q}")).await?;
+                controls.push(self.filters(workspace::TASK_FILTERS));
+                let data = self.read_feed().await?;
                 let mut empty = true;
                 for row in list(&data, "tasks") {
                     empty = false;
@@ -352,11 +346,8 @@ impl Page<'_> {
                 "tasks".into()
             }
             "/activity" => {
-                let keys = ["text", "label", "by", "from", "mentions", "channel"];
-                controls.push(self.filters(&keys));
-                let data = s
-                    .get(&format!("/events?last=100&{}", self.query(&keys)))
-                    .await?;
+                controls.push(self.filters(workspace::ACTIVITY_FILTERS));
+                let data = self.read_feed().await?;
                 let mut seen = HashSet::new();
                 let mut rows = vec![];
                 for event in list(&data, "events").iter().rev() {
@@ -388,10 +379,7 @@ impl Page<'_> {
                         (rename)
                     }
                 });
-                let query = self.query(&["text", "label", "by", "from", "mentions", "before"]);
-                let data = s
-                    .get(&format!("/threads?channel={}&{query}", enc(channel)))
-                    .await?;
+                let data = self.read_feed().await?;
                 let older = self.older(&data);
                 let mut any = !field(&data, "older").is_empty();
                 content.push(older);
@@ -472,11 +460,7 @@ impl Page<'_> {
         if id.is_empty() {
             return Ok(Html::default());
         }
-        let query = self.query(&["after"]);
-        let data = self
-            .session
-            .get(&format!("/messages/{}?limit=500&{query}", enc(id)))
-            .await?;
+        let data = self.read_thread().await?;
         let root = &data["message"];
         let id = field(root, "id");
         let controls = html! {
@@ -563,16 +547,7 @@ impl Page<'_> {
                 }
             }
         };
-        let endpoint = match name {
-            "access" => "/grants",
-            "sync" => "/syncs",
-            "schemas" => "/schemas",
-            "schedules" => "/schedules?all=true",
-            "watchers" => "/watchers",
-            "actors" => "/actors?limit=500",
-            _ => "/",
-        };
-        let data = match self.session.get(endpoint).await {
+        let data = match self.read_settings(name).await {
             Ok(data) => data,
             Err(e) => {
                 return Ok(html! {

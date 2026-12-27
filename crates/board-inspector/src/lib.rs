@@ -1,4 +1,4 @@
-//! An inspector rendered on the server. Only the inspector's short-lived token
+//! NSH Web and a server-rendered inspector. Only the inspector's short-lived token
 //! reaches the browser. Board credentials and task claims stay in this process.
 use axum::{
     Json, Router,
@@ -21,9 +21,12 @@ use std::{
 use subtle::ConstantTimeEq;
 
 mod action;
+mod assets;
+mod nsh;
 mod projects;
 mod render;
 mod view;
+mod workspace;
 
 const MAX_JSON: usize = 1024 * 1024;
 const MAX_FILE: usize = 4 * MAX_JSON;
@@ -234,6 +237,7 @@ fn unreachable(e: reqwest::Error) -> Error {
     )
 }
 
+#[derive(Clone)]
 struct Session {
     inspector: Arc<Inspector>,
     visitor: String,
@@ -472,9 +476,10 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
         uri = path.parse().unwrap();
     }
     let proxy = uri.path() == "/board" || uri.path().starts_with("/board/");
+    let workspace = header_value(headers, "x-inspect-view") == "workspace";
     let writing = !matches!(*req.method(), Method::GET | Method::HEAD);
     if mounted
-        && (proxy || uri.path() == "/action")
+        && (workspace || proxy || uri.path() == "/action")
         && headers.contains_key("sec-fetch-site")
         && header_value(headers, "sec-fetch-site") != "same-origin"
     {
@@ -527,7 +532,7 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
             .map(str::to_owned)
             .unwrap_or_else(secret),
     };
-    if proxy && !session.authorized(header_value(headers, "x-inspect-token")) {
+    if (proxy || workspace) && !session.authorized(header_value(headers, "x-inspect-token")) {
         return fail(403, "forbidden", DENIED);
     }
     if session.inspector.tailscale.contains(&host) && visitor.is_empty() {
@@ -554,6 +559,14 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
             .unwrap_or_else(|e| fail(e.status, &e.code, &e.message));
     }
     let fresh = session_cookie.is_none();
+    if workspace && req.method() == Method::GET {
+        return workspace::read(&session, uri)
+            .await
+            .unwrap_or_else(|e| fail(e.status, &e.code, &e.message));
+    }
+    if workspace && req.method() == Method::POST && uri.path() == "/action" {
+        return workspace::command(action::handle(&session, req).await);
+    }
     let page_read = req.method() == Method::GET || (mounted && req.method() == Method::HEAD);
     if page_read && uri.path() == "/app.js" {
         return (
@@ -562,8 +575,23 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
         )
             .into_response();
     }
+    if page_read && let Some(path) = uri.path().strip_prefix("/_nsh/") {
+        return assets::asset(path).unwrap_or_else(|| StatusCode::NOT_FOUND.into_response());
+    }
+    let preference = page_read.then(|| nsh::preference(&uri)).flatten();
+    let classic =
+        preference.unwrap_or_else(|| cookie(headers, "board-ui").as_deref() == Some("classic"));
+    let browser =
+        header_value(headers, "accept").contains("text/html") || preference == Some(false);
     let response = if req.method() == Method::POST && uri.path() == "/action" {
         action::handle(&session, req).await
+    } else if page_read
+        && browser
+        && !classic
+        && !uri.path().starts_with("/t/")
+        && uri.path() != "/schedules"
+    {
+        Ok(nsh::entry(&session, &uri))
     } else if page_read {
         view::page(&session, uri).await
     } else {
@@ -579,6 +607,17 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
         ))
     {
         *location = rebased;
+    }
+    if let Some(classic) = preference {
+        let choice = if classic { "classic" } else { "nsh" };
+        response.headers_mut().append(
+            header::SET_COOKIE,
+            HeaderValue::from_str(&format!(
+                "board-ui={choice}; Path={}; HttpOnly; SameSite=Strict",
+                session.cookie_path()
+            ))
+            .unwrap(),
+        );
     }
     if fresh {
         response.headers_mut().append(

@@ -1,0 +1,38 @@
+min_version = "2026.12.1"
+
+[tools]
+node = "24.22.3"
+python = "3.12.16"
+
+[tools."http:nsh"]
+version = "0.11.0"
+strip_components = 1
+bin_path = "bin"
+
+[tools."http:nsh".platforms.linux-x64]
+url = "https://github.com/longbridge/nsh/releases/download/v0.11.0/nsh-linux-x86_64.tar.gz"
+checksum = "sha256:518c8536ce9c4bbcf47b5827af70404027a2bb7d287c05f1537d0dbbdd4dc287"
+
+[tools."http:nsh".platforms.linux-arm64]
+url = "https://github.com/longbridge/nsh/releases/download/v0.11.0/nsh-linux-arm64.tar.gz"
+checksum = "sha256:c2b75bdb91ee7eb65af74b26f2a74f7e446e73c6675ef7db9666caea1b7040de"
+
+[tools."http:nsh".platforms.macos-arm64]
+url = "https://github.com/longbridge/nsh/releases/download/v0.11.0/nsh-macos-arm64.tar.gz"
+checksum = "sha256:0a226c02f5fed9f2259394f8aabd0ffb5bbdbdf226711ea4be429639ca91761c"
+
+[tools."http:nsh".platforms.macos-x64]
+url = "https://github.com/longbridge/nsh/releases/download/v0.11.0/nsh-macos-x86_64.tar.gz"
+checksum = "sha256:dea350654299c81bfbaf2bfbad4a9bbc870e565da49b327f8e489cd38c0370b2"
+
+[tasks.check]
+description = "Check the NSH inspector and verify the embedded Web assets"
+run = "python3 ../scripts/build_inspector.py --check"
+
+[tasks.test]
+description = "Test the NSH views and workspace transitions"
+run = "npm test"
+
+[tasks.build]
+description = "Rebuild the Web assets embedded by board-inspector"
+run = "python3 ../scripts/build_inspector.py"
