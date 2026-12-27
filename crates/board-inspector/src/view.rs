@@ -146,7 +146,7 @@ impl Page<'_> {
         result
     }
 
-    fn query(&self, keys: &[&str]) -> String {
+    pub(super) fn query(&self, keys: &[&str]) -> String {
         let mut q = url::form_urlencoded::Serializer::new(String::new());
         for (k, v) in &self.params {
             if keys.contains(&k.as_str()) {
@@ -177,7 +177,6 @@ impl Page<'_> {
         html
     }
     async fn content(&self) -> Result<String> {
-        let s = self.session;
         let mut content = String::new();
         let mut compose = String::new();
         let mut controls = format!(r#"<a href="{}" title="Refresh">↻</a>"#, self.here(&[]));
@@ -200,8 +199,7 @@ impl Page<'_> {
                 }
                 content += &tabs;
                 content += "</div>";
-                let query = self.query(&["unread", "read", "snoozed", "label", "before"]);
-                let inbox = s.get(&format!("/me/inbox?{query}")).await?;
+                let inbox = self.read_feed().await?;
                 if list(&inbox, "items").is_empty() {
                     content += r#"<div class="empty"><b>Nothing in your inbox</b><p>Mentions, assignments and messages you follow appear here.</p><a href="/activity">view activity ↗</a></div>"#
                 }
@@ -243,13 +241,8 @@ impl Page<'_> {
                 "projects".into()
             }
             "/tasks" => {
-                let keys = ["channel", "state", "label", "by", "owner", "for", "needs"];
-                controls += &self.filters(&keys);
-                let mut q = self.query(&keys);
-                if self.q("state").is_empty() {
-                    q += "&state=open"
-                }
-                let data = s.get(&format!("/tasks?latest=true&limit=500&{q}")).await?;
+                controls += &self.filters(workspace::TASK_FILTERS);
+                let data = self.read_feed().await?;
                 for row in list(&data, "tasks") {
                     content += &self.message(&row["message"], row["replies"].as_u64(), false);
                 }
@@ -260,11 +253,8 @@ impl Page<'_> {
                 "tasks".into()
             }
             "/activity" => {
-                let keys = ["text", "label", "by", "from", "mentions", "channel"];
-                controls += &self.filters(&keys);
-                let data = s
-                    .get(&format!("/events?last=100&{}", self.query(&keys)))
-                    .await?;
+                controls += &self.filters(workspace::ACTIVITY_FILTERS);
+                let data = self.read_feed().await?;
                 let mut seen = HashSet::new();
                 let mut rows = vec![];
                 for event in list(&data, "events").iter().rev() {
@@ -285,10 +275,7 @@ impl Page<'_> {
                 controls += &self.filters(&["text", "label", "by", "from", "mentions"]);
                 controls+=&format!(r#"<details class="filters"><summary>rename</summary>{}</details>"#,
                     self.form(&[("from",channel)],r#"<input name="channel" placeholder="new name" required><button name="action" value="rename">rename</button>"#));
-                let query = self.query(&["text", "label", "by", "from", "mentions", "before"]);
-                let data = s
-                    .get(&format!("/threads?channel={}&{query}", enc(channel)))
-                    .await?;
+                let data = self.read_feed().await?;
                 content += &self.older(&data);
                 for row in list(&data, "threads").iter().rev() {
                     content += &self.message(&row["message"], row["replies"].as_u64(), false);
@@ -354,11 +341,7 @@ impl Page<'_> {
         if id.is_empty() {
             return Ok(String::new());
         }
-        let query = self.query(&["after"]);
-        let data = self
-            .session
-            .get(&format!("/messages/{}?limit=500&{query}", enc(id)))
-            .await?;
+        let data = self.read_thread().await?;
         let root = &data["message"];
         let id = field(root, "id");
         let controls = format!(
@@ -434,16 +417,7 @@ impl Page<'_> {
             .unwrap();
         }
         html += "</div>";
-        let endpoint = match name {
-            "access" => "/grants",
-            "sync" => "/syncs",
-            "schemas" => "/schemas",
-            "schedules" => "/schedules?all=true",
-            "watchers" => "/watchers",
-            "actors" => "/actors?limit=500",
-            _ => "/",
-        };
-        let data = match self.session.get(endpoint).await {
+        let data = match self.read_settings(name).await {
             Ok(data) => data,
             Err(e) => {
                 return Ok(html + &format!(r#"<div class="notice">{}</div>"#, esc(&e.message)));

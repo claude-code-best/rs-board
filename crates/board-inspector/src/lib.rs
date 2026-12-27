@@ -23,6 +23,7 @@ mod action;
 mod projects;
 mod render;
 mod view;
+mod workspace;
 
 const MAX_JSON: usize = 1024 * 1024;
 const MAX_FILE: usize = 4 * MAX_JSON;
@@ -469,9 +470,10 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
         uri = path.parse().unwrap();
     }
     let proxy = uri.path() == "/board" || uri.path().starts_with("/board/");
+    let workspace = header_value(headers, "x-inspect-view") == "workspace";
     let writing = !matches!(*req.method(), Method::GET | Method::HEAD);
     if mounted
-        && (proxy || uri.path() == "/action")
+        && (workspace || proxy || uri.path() == "/action")
         && headers.contains_key("sec-fetch-site")
         && header_value(headers, "sec-fetch-site") != "same-origin"
     {
@@ -521,7 +523,7 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
         profile,
         id: session_cookie.map(str::to_owned).unwrap_or_else(secret),
     };
-    if proxy && !session.authorized(header_value(headers, "x-inspect-token")) {
+    if (proxy || workspace) && !session.authorized(header_value(headers, "x-inspect-token")) {
         return fail(403, "forbidden", DENIED);
     }
     if session.inspector.tailscale.contains(&host) && visitor.is_empty() {
@@ -548,6 +550,14 @@ async fn dispatch_request(inspector: Arc<Inspector>, req: Request) -> Response {
             .unwrap_or_else(|e| fail(e.status, &e.code, &e.message));
     }
     let fresh = session_cookie.is_none();
+    if workspace && req.method() == Method::GET {
+        return workspace::read(&session, uri)
+            .await
+            .unwrap_or_else(|e| fail(e.status, &e.code, &e.message));
+    }
+    if workspace && req.method() == Method::POST && uri.path() == "/action" {
+        return workspace::command(action::handle(&session, req).await);
+    }
     let page_read = req.method() == Method::GET || (mounted && req.method() == Method::HEAD);
     if page_read && uri.path() == "/app.js" {
         return (

@@ -606,3 +606,56 @@ async fn move_picker_is_lazy_scoped_and_sends_both_project_versions() {
         json!({"destination":"proj_b","ifVersion":3,"destinationVersion":7})
     );
 }
+
+#[tokio::test]
+async fn workspace_projects_and_claims_share_the_session_without_exposing_proofs() {
+    let (app, _) = board().await;
+    let (token, _) = page(&app).await;
+    let view = ("x-inspect-view", "workspace");
+    assert_eq!(get(&app, "/projects", HOST, &[view]).await.status(), 403);
+    let send = |fields: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/action")
+            .header("host", HOST)
+            .header("origin", format!("http://{HOST}"))
+            .header(view.0, view.1)
+            .header("x-inspect-token", &token)
+            .header("cookie", COOKIE)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("token={token}&next=%2Ftasks&{fields}")))
+            .unwrap()
+    };
+    let claim = app
+        .clone()
+        .oneshot(send("action=task-claim&id=2"))
+        .await
+        .unwrap();
+    assert_eq!(body(claim).await, r#"{"next":"/tasks"}"#);
+    for (cookie, owns) in [(COOKIE, true), ("board-session=other", false)] {
+        let model = body(
+            get(
+                &app,
+                "/projects/proj_a?thread=2",
+                HOST,
+                &[view, ("x-inspect-token", &token), ("cookie", cookie)],
+            )
+            .await,
+        )
+        .await;
+        assert!(!model.contains("not-for-page"));
+        let value: Value = serde_json::from_str(&model).unwrap();
+        assert_eq!(value["project"]["version"], 3);
+        assert_eq!(value["thread"]["canRenew"], owns);
+    }
+    let switched = app
+        .oneshot(send("action=profile&profile=qa"))
+        .await
+        .unwrap();
+    assert!(
+        switched.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("HttpOnly")
+    );
+}
