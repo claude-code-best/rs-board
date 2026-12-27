@@ -31,11 +31,25 @@
 | `cli.test.ts` | 检测 Vercel Deployment Protection 并发送绕过密钥 | 已移除官方服务流程 |
 | `cli.test.ts` | 跨域重定向后按 Vercel SSO 的响应报告地址与恢复命令 | 独立版不识别这条 SSO 路径 |
 | `cli.test.ts` | 调用已退出登录的 `vercel` 命令并处理登录状态 | 独立版不调用该命令 |
-| `cli-embedded.test.ts` | `/app.js` 与原版打包后的 React 应用逐字相同 | 页面由 Rust 渲染，包含独立的浏览器增强脚本 |
+| `cli-embedded.test.ts` | `/app.js` 与原版打包后的 React 应用逐字相同 | 默认使用 NSH Web，简洁版由 Rust 渲染，两者都不包含原版 React 包 |
 
 `spawn-cli.cjs` 在 Vitest 的子进程入口替换 `node src/cli/bin.ts` 与 `node dist/cli.mjs`，其余参数、工作目录、输入、测试服务与断言保留。14 个测试文件合计 229 项，其中 70 项未启动目标进程，归入 `without_subprocess`。每项的运行状态和调用次数列在 `covered` 中。测试准备或清理等未能匹配到特定用例的启动次数单独列为 `outside_named_tests`。
 
 `inspector.py` 临时注册 Vitest 的测试夹具，在不改动上游文件的前提下把原测试创建的 URL、令牌和身份交给 Rust。它分别启动 `vb inspect` 和 `board-inspector` 的 `mount` 示例。对嵌入式接口，测试夹具将 Fetch 请求通过回环 HTTP 流转给 Axum，保留原 Host 和请求体。上游 Node 服务继续充当后端。
+
+### NSH Web 浏览器验收
+
+默认前端的[使用和构建说明](../docs/nsh.md)包含分层、冲突重试与数据边界。安装 Python Playwright 和 Chromium，在仓库根目录运行以下命令。
+
+```sh
+cargo build --locked --release --bin vb
+cargo build --locked -p board-inspector --example mount
+python3 acceptance/nsh.py target/release/vb --mount target/debug/examples/mount --screenshots target/nsh
+```
+
+可用 `--browser /path/to/chromium` 指定本机浏览器。脚本使用临时 SQLite 和真实 CLI，验证默认入口、项目与讨论、任务依赖、文件交接、归档恢复、跨标签身份、并发替换和移除、独立 `vb inspect` 以及可选的 `/board` 挂载。截图只在指定目录生成，不进入 Git。省略 `--screenshots` 仅执行断言。
+
+以下 `projects_browser.py`、`projects_workflow.py` 与 `browser.py` 保留简洁版回归覆盖。禁用 JavaScript 的用例直接访问默认地址，检查自动回退。
 
 ### Projects 浏览器验收
 

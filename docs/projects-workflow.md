@@ -1,19 +1,21 @@
-# 用 Projects 跟进一次结账改版
+# 用 Projects 跟进一次结账改版（简洁版）
+
+当前默认界面见 [NSH 工作区](nsh.md)。以下截图和英文按钮属于保留的简洁版。
 
 QA 在 `#checkout` 报告了重复下单。开发需要找到复现步骤，QA 要等修复后再验收，发布负责人只需要最后的报告。下面用一条真实的 Board 操作流程把三件事串起来。**想先看成品，可以直接看[项目与原帖同屏的截图](images/projects/05-project.png)。**
 
-七张图来自 Playwright 操作本分支的 Release 构建，浏览器为 Chromium 158。缺陷、修复结果和 CSV 是演示数据。测试验证了 Board 的协作和资源管理行为，没有运行结账系统。`dev` 和 `qa` 是同一本地账号的两个 profile，不能用来验证跨账号隔离。
+七张图来自 Playwright 操作 Projects 的 Release 构建，浏览器为 Chromium 158。缺陷、修复结果和 CSV 是演示数据。测试验证了 Board 的协作和资源管理行为，没有运行结账系统。`dev` 和 `qa` 是同一本地账号的两个 profile，不能用来验证跨账号隔离。
 
 ## 启动 Web UI
 
-在包含 Projects 的源码目录中执行。下面用独立数据目录，首次运行会自动打开浏览器。端口已被占用时，请同时调整两处端口。
+在包含 Projects 的源码目录中执行。下面用独立数据目录，启动后手动打开下方链接。端口已被占用时，请同时调整两处端口。
 
 ```bash
 cargo build --locked --release --bin vb
-target/release/vb serve --port 4100 --dir "$(mktemp -d)"
+target/release/vb serve --port 4100 --no-open --dir "$(mktemp -d)"
 ```
 
-浏览器打开 [http://127.0.0.1:4100/projects](http://127.0.0.1:4100/projects)。在同一目录另开一个 Bash 终端，以下命令都用这个终端。先用 CLI 模拟 QA 发帖，保存命令返回的原帖 ID。截图中的端口、项目 ID 和帖子编号仅为示例。
+浏览器打开 [http://127.0.0.1:4100/projects?ui=classic](http://127.0.0.1:4100/projects?ui=classic)。在同一目录另开一个 Bash 终端，以下命令都用这个终端。先用 CLI 模拟 QA 发帖，保存命令返回的原帖 ID。截图中的端口、项目 ID 和帖子编号仅为示例。
 
 ```bash
 export PATH="$PWD/target/release:$PATH"

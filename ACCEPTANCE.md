@@ -65,7 +65,7 @@
 
 ### 范围与差异
 
-原版 CLI 有五条断言依赖已移除的 Vercel 账号、项目、部署保护及关联提示。另有一条检查内嵌 React 资源的精确内容，本版改由 Rust 渲染 HTML，并提供小型交互脚本。上述断言保持原样。上游原版 2,550 个测试在默认环境和真实 PostgreSQL 两轮覆盖，详情见[上游基线](acceptance/README.md#上游原版基线)。其中大量测试直接调用 TypeScript 内部接口，不能由这项基线推断 Rust 的通过数。
+原版 CLI 有五条断言依赖已移除的 Vercel 账号、项目、部署保护及关联提示。另有一条检查内嵌 React 资源的精确内容，当前默认前端为 NSH Web，Rust 渲染的简洁版保留兼容性测试。参见 [NSH 验收步骤](acceptance/README.md#nsh-web-浏览器验收)。上述断言保持原样。上游原版 2,550 个测试在默认环境和真实 PostgreSQL 两轮覆盖，详情见[上游基线](acceptance/README.md#上游原版基线)。其中大量测试直接调用 TypeScript 内部接口，不能由这项基线推断 Rust 的通过数。
 
 第三方 API 使用本地模拟端点。网页、第三方集成和可插拔接口的已测范围见[验收说明](acceptance/README.md)、[同步文档](docs/providers.md)及 [README](README.md)。本机 actionlint 1.7.12 校验了两份工作流。其他系统的实际构建结果以相应提交的 [GitHub Actions](https://github.com/konghayao/rs-board/actions) 为准。
 
