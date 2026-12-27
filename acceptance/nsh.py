@@ -9,8 +9,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from dogfood import Session, require
-from harness import clean_env, scratch, server
+from harness import Session, clean_env, require, scratch, server
 
 
 PROJECT = '移动端结账改版'
@@ -384,7 +383,7 @@ def standalone(browser, binary):
             process.stdout.close()
 
 
-def mounted(browser, binary, example):
+def mounted(browser, binary, example, prefix):
     # Separate browser storage, credentials and database from the standalone run.
     with scratch() as folder, server(binary, Path(folder)) as url:
         home = Path(folder)
@@ -393,12 +392,12 @@ def mounted(browser, binary, example):
         saved = next((home / 'config' / 'board' / 'local').glob('*.json'))
         env = clean_env(home)
         env.update(BOARD_URL=url, BOARD_TOKEN=json.loads(saved.read_text())['token'],
-                   INSPECT_PATH='/board', BOARD_PROFILE='factory/run')
+                   INSPECT_PATH=prefix, BOARD_PROFILE='factory/run')
         service = subprocess.Popen([str(example.resolve(strict=True))], cwd=home, env=env,
                                    stdout=subprocess.PIPE, text=True)
         try:
             origin = service.stdout.readline().strip()
-            require(urlsplit(origin).path == '/board', 'mounted inspector did not start')
+            require(urlsplit(origin).path == prefix, 'mounted inspector did not start')
             with browser.new_context(locale='zh-CN') as context:
                 page = context.new_page()
                 page.set_default_timeout(10000)
@@ -434,7 +433,7 @@ def mounted(browser, binary, example):
                 replies = cli.api('read', message['id'])['replies']
                 require([r['text'] for r in replies] == [reply], 'received a draft as a real reply')
                 require(not errors, 'mounted page errors: ' + '; '.join(errors))
-                print('passed mounted profile, posting, deep-link reload and live reply with draft')
+                print(f'passed mounted {prefix} profile, posting, deep-link reload and live reply with draft')
         finally:
             service.terminate()
             service.wait(timeout=5)
@@ -467,7 +466,8 @@ def main():
             attachment_conflict(browser, args.binary, args.screenshots)
             standalone(browser, args.binary)
             if args.mount:
-                mounted(browser, args.binary, args.mount)
+                for prefix in ('/board', '/team&ops/board'):
+                    mounted(browser, args.binary, args.mount, prefix)
         finally:
             browser.close()
 
