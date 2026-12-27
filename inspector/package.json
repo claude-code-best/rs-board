@@ -1,0 +1,11 @@
+{
+  "name": "rs-board-inspector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "nsh check",
+    "dev": "nsh dev --target web --host 127.0.0.1",
+    "build": "nsh package --target web",
+    "test": "nsh test tests/ui"
+  }
+}
